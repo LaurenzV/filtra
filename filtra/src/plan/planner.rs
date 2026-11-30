@@ -559,7 +559,11 @@ fn light(source: LightSource) -> Light {
                 } else {
                     axis.map(|v| v / length)
                 },
-                exponent: light.specular_exponent,
+                exponent: if light.specular_exponent >= 0.0 {
+                    light.specular_exponent
+                } else {
+                    1.0
+                },
                 cone: light
                     .limiting_cone_angle
                     .map(|angle| angle.to_radians().cos()),
