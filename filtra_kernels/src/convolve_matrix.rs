@@ -103,7 +103,6 @@ fn convolve_matrix_inner<S: Simd>(
                 let [r, g, b, a] = sums;
                 let pixels = if preserve_alpha {
                     let alpha = f32x8::from_slice(simd, &cache[center + x..][..8]);
-                    let bias = bias * alpha;
                     premultiply([r + bias, g + bias, b + bias, alpha])
                 } else {
                     let alpha = (a + bias).max(0.0).min(1.0);
