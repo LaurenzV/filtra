@@ -3,7 +3,7 @@ resolver = "3"
 members = ["filtra", "filtra_core", "filtra_kernels", "filtra_types", "tests"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0 OR MIT"
@@ -13,7 +13,7 @@ repository = "https://github.com/LaurenzV/filtra"
 unreachable_pub = "warn"
 
 [workspace.dependencies]
-filtra = { version = "0.1.0", path = "filtra" }
-filtra_core = { version = "0.1.0", path = "filtra_core", default-features = false }
-filtra_kernels = { version = "0.1.0", path = "filtra_kernels", default-features = false }
-filtra_types = { version = "0.1.0", path = "filtra_types", default-features = false }
+filtra = { version = "0.1.1", path = "filtra" }
+filtra_core = { version = "0.1.1", path = "filtra_core", default-features = false }
+filtra_kernels = { version = "0.1.1", path = "filtra_kernels", default-features = false }
+filtra_types = { version = "0.1.1", path = "filtra_types", default-features = false }
