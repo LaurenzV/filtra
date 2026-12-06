@@ -2,8 +2,6 @@ use std::fmt;
 
 use filtra_kernels::{Source, Target};
 
-use crate::IntRect;
-
 /// Premultiplied RGBA8 pixels borrowed from elsewhere, stored row by row.
 pub struct PixmapMut<'a> {
     width: u32,
@@ -32,13 +30,8 @@ impl<'a> PixmapMut<'a> {
         }
     }
 
-    pub(crate) fn bounds(&self) -> IntRect {
-        IntRect::new(
-            0,
-            0,
-            self.width.min(i32::MAX as u32) as i32,
-            self.height.min(i32::MAX as u32) as i32,
-        )
+    pub(crate) fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
     }
 
     pub(super) fn source(&self) -> Source<'_> {

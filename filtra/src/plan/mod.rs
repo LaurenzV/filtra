@@ -6,7 +6,7 @@
 mod buffers;
 mod planner;
 
-pub(crate) use buffers::assign_buffers;
+pub(crate) use buffers::{Buffers, assign_buffers};
 pub(crate) use planner::plan;
 
 #[cfg(feature = "convolve-matrix")]
@@ -27,7 +27,7 @@ use filtra_types::MorphologyOperator;
 
 /// The steps that evaluate a filter.
 #[derive(Debug)]
-pub(crate) struct Plan {
+pub(crate) struct Steps {
     /// The steps in execution order.
     pub(crate) steps: Vec<Step>,
     /// The pixels of each image, indexed by [`ImageId`].

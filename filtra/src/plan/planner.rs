@@ -26,14 +26,14 @@ use filtra_core::{ColorSpace, IntRect};
 use filtra_core::{Light, Lighting, Reflection};
 
 use crate::Transform;
-use crate::plan::{ImageId, Plan, Step};
+use crate::plan::{ImageId, Step, Steps};
 
 /// Plans `filter` for a source image covering `bounds`.
-pub(crate) fn plan<I>(filter: &Filter<I>, transform: Transform, bounds: IntRect) -> Plan {
+pub(crate) fn plan<I>(filter: &Filter<I>, transform: Transform, bounds: IntRect) -> Steps {
     let mut planner = Planner::new(filter, transform, bounds);
     let output = planner.plan_output();
 
-    Plan {
+    Steps {
         steps: planner.steps,
         rects: planner.rects,
         output,
@@ -861,7 +861,7 @@ mod tests {
         node
     }
 
-    fn single(plan: &Plan, kind: impl Fn(&Step) -> bool) -> &Step {
+    fn single(plan: &Steps, kind: impl Fn(&Step) -> bool) -> &Step {
         let mut steps = plan.steps.iter().filter(|step| kind(step));
         let step = steps.next().unwrap();
 
