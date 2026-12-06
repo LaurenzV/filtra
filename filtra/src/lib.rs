@@ -43,6 +43,12 @@
 //! its filter primitive subregion in user space, and the pixels to render the content into: a rect
 //! in the pixel space of the target, and a transparent buffer of that size in premultiplied RGBA8.
 //!
+//! # Buffers
+//!
+//! [`Plan::new`] plans a filter without applying it. [`Plan::buffer_count`] and
+//! [`Plan::buffer_size`] tell how many buffers for intermediate images its steps need, and how
+//! large the largest of them is.
+//!
 //! # Limitations
 //!
 //! - The `BackgroundImage`, `BackgroundAlpha`, `FillPaint` and `StrokePaint` inputs are not
@@ -74,16 +80,79 @@ pub fn apply<I>(
     target: cpu::PixmapMut<'_>,
     pool: &mut cpu::BufferPool,
     transform: Transform,
-    mut render_image: impl FnMut(&I, types::Rect, IntRect, &mut [u8]),
+    render_image: impl FnMut(&I, types::Rect, IntRect, &mut [u8]),
 ) {
-    let plan = plan::plan(filter, transform, target.bounds());
-    let subregions = filter.subregions();
+    let (width, height) = target.size();
+    let plan = Plan::new(filter, transform, width, height);
 
-    pool.execute(&plan, target, &mut |node, rect, data| {
-        if let types::Primitive::Image(image) = &filter.nodes()[node].primitive {
-            render_image(image, subregions[node], rect, data);
+    plan.apply(target, pool, render_image);
+}
+
+/// A filter planned for a target of a given size.
+#[derive(Debug)]
+pub struct Plan<'a, I> {
+    filter: &'a types::Filter<I>,
+    size: (u32, u32),
+    steps: plan::Steps,
+    buffers: plan::Buffers,
+}
+
+impl<'a, I> Plan<'a, I> {
+    /// Plans `filter` for a target of `width` × `height` pixels, with `transform` mapping user space
+    /// to its pixels.
+    pub fn new(
+        filter: &'a types::Filter<I>,
+        transform: Transform,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        let bounds = IntRect::new(
+            0,
+            0,
+            width.min(i32::MAX as u32) as i32,
+            height.min(i32::MAX as u32) as i32,
+        );
+        let steps = plan::plan(filter, transform, bounds);
+        let buffers = plan::assign_buffers(&steps.steps, &steps.rects, steps.output);
+
+        Self {
+            filter,
+            size: (width, height),
+            steps,
+            buffers,
         }
-    });
+    }
+
+    /// The number of buffers for intermediate images.
+    pub fn buffer_count(&self) -> usize {
+        self.buffers.sizes.len()
+    }
+
+    /// The number of pixels of the largest buffer for intermediate images.
+    pub fn buffer_size(&self) -> u64 {
+        self.buffers.sizes.iter().copied().max().unwrap_or(0)
+    }
+
+    /// Applies the filter to `target` in place.
+    ///
+    /// Panics if `target` doesn't have the size the filter was planned for.
+    pub fn apply(
+        &self,
+        target: cpu::PixmapMut<'_>,
+        pool: &mut cpu::BufferPool,
+        mut render_image: impl FnMut(&I, types::Rect, IntRect, &mut [u8]),
+    ) {
+        assert_eq!(target.size(), self.size, "the target has a different size");
+
+        let subregions = self.filter.subregions();
+        let nodes = self.filter.nodes();
+
+        pool.execute(self, target, &mut |node, rect, data| {
+            if let types::Primitive::Image(image) = &nodes[node].primitive {
+                render_image(image, subregions[node], rect, data);
+            }
+        });
+    }
 }
 
 /// A scale and translation that maps user space to pixels.

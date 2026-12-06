@@ -1,49 +1,49 @@
 use filtra_kernels::{Source, Target};
 
 use super::{BufferPool, PixmapMut};
-use crate::IntRect;
-use crate::plan::{ImageId, Plan, Step};
+use crate::plan::{ImageId, Step};
+use crate::{IntRect, Plan};
 
 impl BufferPool {
-    pub(crate) fn execute(
+    pub(crate) fn execute<I>(
         &mut self,
-        plan: &Plan,
+        plan: &Plan<'_, I>,
         pixmap: PixmapMut<'_>,
         render_image: &mut dyn FnMut(usize, IntRect, &mut [u8]),
     ) {
-        let assignment = crate::plan::assign_buffers(&plan.steps, &plan.rects, plan.output);
-        let mut images: Vec<Image> = (plan.rects.iter().zip(&assignment.images))
+        let (steps, assignment) = (&plan.steps, &plan.buffers);
+        let mut images: Vec<Image> = (steps.rects.iter().zip(&assignment.images))
             .map(|(&rect, &buffer)| Image {
                 location: buffer.map_or(Location::Source, Location::Buffer),
                 rect,
             })
             .collect();
 
-        let in_place = plan.steps.last().is_some_and(|last| {
-            last.writes() == plan.output
+        let in_place = steps.steps.last().is_some_and(|last| {
+            last.writes() == steps.output
                 // `render_image` needs the rows of the image to be contiguous.
                 && !matches!(last, Step::Image { .. })
                 && last.reads().all(|read| assignment.images[read.0].is_some())
         });
 
         if in_place {
-            images[plan.output.0].location = Location::Output;
+            images[steps.output.0].location = Location::Output;
         }
 
         let mut store = Store {
             pixmap,
             images,
-            buffers: self.take(assignment.count),
+            buffers: self.take(assignment.sizes.len()),
         };
 
-        for step in &plan.steps {
+        for step in &steps.steps {
             execute_step(step, &mut store, render_image);
         }
 
         if !in_place {
-            let rect = store.images[plan.output.0].rect;
+            let rect = store.images[steps.output.0].rect;
             store.write_pixmap(rect, |inputs, target| {
-                filtra_kernels::offset(inputs.read(plan.output), target, [0, 0]);
+                filtra_kernels::offset(inputs.read(steps.output), target, [0, 0]);
             });
         }
 

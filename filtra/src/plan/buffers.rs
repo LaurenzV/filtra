@@ -58,15 +58,16 @@ pub(crate) fn assign_buffers(steps: &[Step], rects: &[IntRect], output: ImageId)
     }
 
     Buffers {
-        count: pool.sizes.len(),
+        sizes: pool.sizes,
         images: assigned,
     }
 }
 
 /// The buffers that hold the images of a list of steps.
+#[derive(Debug)]
 pub(crate) struct Buffers {
-    /// The number of buffers.
-    pub(crate) count: usize,
+    /// The largest number of pixels each buffer holds.
+    pub(crate) sizes: Vec<u64>,
     /// The buffer of each image that a step writes, indexed by [`ImageId`].
     pub(crate) images: Vec<Option<usize>>,
 }
@@ -113,7 +114,7 @@ mod tests {
         let steps: Vec<Step> = (1..=10).map(|index| offset(index - 1, index)).collect();
 
         let buffers = checked_assign(&steps, &[RECT; 11], ImageId(10));
-        assert_eq!(buffers.count, 2);
+        assert_eq!(buffers.sizes, [100, 100]);
         assert_eq!(buffers.images[0], None);
     }
 
@@ -162,7 +163,7 @@ mod tests {
 
     fn checked_assign(steps: &[Step], rects: &[IntRect], output: ImageId) -> Buffers {
         let buffers = assign_buffers(steps, rects, output);
-        let mut held: Vec<Option<ImageId>> = vec![None; buffers.count];
+        let mut held: Vec<Option<ImageId>> = vec![None; buffers.sizes.len()];
 
         for step in steps {
             let reads: Vec<ImageId> = step.reads().collect();
