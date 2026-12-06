@@ -102,7 +102,7 @@ checksum = "629c9d6b6f30b5604089e0980f4d924a013aacb1654a6cdf5d3d852224f68651"
 
 [[package]]
 name = "filtra"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "filtra_core",
  "filtra_kernels",
@@ -111,14 +111,14 @@ dependencies = [
 
 [[package]]
 name = "filtra_core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "filtra_types",
 ]
 
 [[package]]
 name = "filtra_kernels"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fearless_simd 1.2.0",
  "filtra_core",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "filtra_tests"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "filtra",
  "roxmltree",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "filtra_types"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
