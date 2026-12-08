@@ -56,11 +56,7 @@ pub(crate) enum Step {
         /// The index of the `feImage` node in the filter.
         node: usize,
     },
-    #[cfg(any(
-        feature = "offset",
-        feature = "morphology",
-        feature = "convolve-matrix"
-    ))]
+    #[cfg(feature = "offset")]
     /// Moves an image by whole pixels.
     Offset {
         src: ImageId,
@@ -171,11 +167,7 @@ impl Step {
         let (fixed, rest): ([Option<ImageId>; 2], &[ImageId]) = match self {
             Self::Flood { .. } | Self::Image { .. } => ([None, None], &[]),
             Self::Alpha { src, .. } | Self::Convert { src, .. } => ([Some(*src), None], &[]),
-            #[cfg(any(
-                feature = "offset",
-                feature = "morphology",
-                feature = "convolve-matrix"
-            ))]
+            #[cfg(feature = "offset")]
             Self::Offset { src, .. } => ([Some(*src), None], &[]),
             #[cfg(feature = "tile")]
             Self::Tile { src, .. } => ([Some(*src), None], &[]),
@@ -212,11 +204,7 @@ impl Step {
             | Self::Convert { dst, .. }
             | Self::Flood { dst, .. }
             | Self::Image { dst, .. } => *dst,
-            #[cfg(any(
-                feature = "offset",
-                feature = "morphology",
-                feature = "convolve-matrix"
-            ))]
+            #[cfg(feature = "offset")]
             Self::Offset { dst, .. } => *dst,
             #[cfg(feature = "tile")]
             Self::Tile { dst, .. } => *dst,

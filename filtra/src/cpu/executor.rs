@@ -172,11 +172,7 @@ fn execute_step(
                 render_image(*node, rect, data);
             }
         }
-        #[cfg(any(
-            feature = "offset",
-            feature = "morphology",
-            feature = "convolve-matrix"
-        ))]
+        #[cfg(feature = "offset")]
         Step::Offset { src, dst, dx, dy } => store.write(*dst, |inputs, target| {
             filtra_kernels::offset(inputs.read(*src), target, [*dx, *dy]);
         }),
