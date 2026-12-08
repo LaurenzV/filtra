@@ -79,6 +79,15 @@ impl<I> Filter<I> {
         })
     }
 
+    /// Replaces invalid values and primitives with the valid ones they act as.
+    pub fn normalize(&mut self) {
+        let subregions = self.subregions();
+
+        for (node, subregion) in self.nodes.iter_mut().zip(subregions) {
+            node.normalize(subregion);
+        }
+    }
+
     /// The filter primitive subregion of each node, with missing attributes filled in (§9.4).
     pub fn subregions(&self) -> Vec<Rect> {
         let mut subregions: Vec<Rect> = Vec::with_capacity(self.nodes.len());

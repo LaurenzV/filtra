@@ -16,6 +16,7 @@ extern crate alloc;
 mod color;
 mod filter;
 mod filter_function;
+mod normalize;
 mod primitive;
 
 pub use color::{Color, ColorInterpolation};

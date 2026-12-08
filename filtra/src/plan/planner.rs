@@ -30,7 +30,10 @@ use crate::plan::{ImageId, Step, Steps};
 
 /// Plans `filter` for a source image covering `bounds`.
 pub(crate) fn plan<I>(filter: &Filter<I>, transform: Transform, bounds: IntRect) -> Steps {
-    let mut planner = Planner::new(filter, transform, bounds);
+    let mut filter = filter.as_ref();
+    filter.normalize();
+
+    let mut planner = Planner::new(&filter, transform, bounds);
     let output = planner.plan_output();
 
     Steps {
@@ -200,20 +203,6 @@ impl<'a, I> Planner<'a, I> {
                 dst,
             },
             #[cfg(feature = "morphology")]
-            // A radius that isn't positive disables the primitive, which passes its input on
-            // (§9.17). This includes a zero in only one of the two radii, which browsers instead
-            // treat as a window of one pixel along that axis.
-            (Primitive::Morphology(morphology), &[src])
-                if !(morphology.radius_x > 0.0 && morphology.radius_y > 0.0) =>
-            {
-                Step::Offset {
-                    src,
-                    dst,
-                    dx: 0,
-                    dy: 0,
-                }
-            }
-            #[cfg(feature = "morphology")]
             (Primitive::Morphology(morphology), &[src]) => Step::Morphology {
                 src,
                 dst,
@@ -222,19 +211,14 @@ impl<'a, I> Planner<'a, I> {
                 ry: (morphology.radius_y * self.transform.sy.abs()).round() as u32,
             },
             #[cfg(feature = "turbulence")]
-            // Negative values are unsupported (§9.21), and an unsupported value invalidates the
-            // whole attribute ("Partial implementations"), which then takes its initial value.
             (Primitive::Turbulence(turbulence), []) => Step::Turbulence {
                 dst,
                 turbulence: Turbulence {
-                    base_frequency: match [turbulence.base_frequency_x, turbulence.base_frequency_y]
-                    {
-                        [x, y] if x >= 0.0 && y >= 0.0 => {
-                            [x / self.transform.sx, y / self.transform.sy]
-                        }
-                        _ => [0.0; 2],
-                    },
-                    octaves: u32::try_from(turbulence.num_octaves).unwrap_or(1),
+                    base_frequency: [
+                        turbulence.base_frequency_x / self.transform.sx,
+                        turbulence.base_frequency_y / self.transform.sy,
+                    ],
+                    octaves: turbulence.num_octaves as u32,
                     seed: turbulence.seed as i64,
                     stitch_tile: turbulence.stitch_tiles.then_some(subregion),
                     fractal_noise: turbulence.kind == TurbulenceType::FractalNoise,
@@ -308,21 +292,11 @@ impl<'a, I> Planner<'a, I> {
                 },
             },
             #[cfg(feature = "convolve-matrix")]
-            (Primitive::ConvolveMatrix(convolution), &[src]) => {
-                match convolve_matrix(convolution, self.transform) {
-                    Some(convolution) => Step::ConvolveMatrix {
-                        src,
-                        dst,
-                        convolution,
-                    },
-                    None => Step::Offset {
-                        src,
-                        dst,
-                        dx: 0,
-                        dy: 0,
-                    },
-                }
-            }
+            (Primitive::ConvolveMatrix(convolution), &[src]) => Step::ConvolveMatrix {
+                src,
+                dst,
+                convolution: convolve_matrix(convolution, self.transform),
+            },
             #[cfg(feature = "drop-shadow")]
             (Primitive::DropShadow(shadow), &[src]) => {
                 let [dx, dy] = self.offset(shadow.dx, shadow.dy);
@@ -503,11 +477,7 @@ fn matrix(color_matrix: &ColorMatrix) -> [f32; 20] {
 #[cfg(feature = "gaussian-blur")]
 // TODO: `edgeMode` other than `none`.
 fn std_dev([x, y]: [f32; 2], transform: Transform) -> [f32; 2] {
-    // A negative value disables the blur like zero does (§9.14), which browsers apply per axis.
-    [
-        x.max(0.0) * transform.sx.abs(),
-        y.max(0.0) * transform.sy.abs(),
-    ]
+    [x * transform.sx.abs(), y * transform.sy.abs()]
 }
 
 #[cfg(feature = "drop-shadow")]
@@ -608,33 +578,18 @@ fn srgb_to_linear(c: f32) -> f32 {
 
 #[cfg(feature = "convolve-matrix")]
 // TODO: `kernelUnitLength`, which is deprecated (§9.9).
-fn convolve_matrix(convolution: &ConvolveMatrix, transform: Transform) -> Option<Convolution> {
-    // An unsupported value invalidates its attribute ("Partial implementations"), which then
-    // takes its initial value.
-    let size = match [convolution.order_x, convolution.order_y] {
-        [0, _] | [_, 0] => [3, 3],
-        size => size,
-    };
+fn convolve_matrix(convolution: &ConvolveMatrix, transform: Transform) -> Convolution {
+    let size = [convolution.order_x, convolution.order_y];
     let flipped = [transform.sx < 0.0, transform.sy < 0.0];
     let target = [
         (convolution.target_x, size[0], flipped[0]),
         (convolution.target_y, size[1], flipped[1]),
     ]
     .map(|(target, len, flipped)| {
-        let target = match target.and_then(|target| u32::try_from(target).ok()) {
-            Some(target) if target < len => target,
-            _ => len / 2,
-        };
+        let target = target.map_or(len / 2, |target| target as u32);
 
         if flipped { len - 1 - target } else { target }
     });
-
-    // A kernel matrix with the wrong number of entries makes the primitive a pass-through (§9.9).
-    let len = u64::from(size[0]).checked_mul(u64::from(size[1]));
-
-    if Some(convolution.kernel.len() as u64) != len {
-        return None;
-    }
 
     // `f64` keeps the sum of large weights finite.
     let sum: f64 = convolution
@@ -643,9 +598,9 @@ fn convolve_matrix(convolution: &ConvolveMatrix, transform: Transform) -> Option
         .map(|&weight| f64::from(weight))
         .sum();
     let divisor = match convolution.divisor {
-        Some(divisor) if divisor != 0.0 && divisor.is_finite() => f64::from(divisor),
-        _ if sum == 0.0 => 1.0,
-        _ => sum,
+        Some(divisor) => f64::from(divisor),
+        None if sum == 0.0 => 1.0,
+        None => sum,
     };
     // The kernel is rotated by 180° relative to the pixels it covers (§9.9), which a flip of the
     // pixels undoes along its axis.
@@ -661,25 +616,20 @@ fn convolve_matrix(convolution: &ConvolveMatrix, transform: Transform) -> Option
         })
     });
 
-    Some(Convolution {
+    Convolution {
         size,
         weights: weights.collect(),
         target,
         bias: convolution.bias,
         edge_mode: convolution.edge_mode,
         preserve_alpha: convolution.preserve_alpha,
-    })
+    }
 }
 
 #[cfg(feature = "component-transfer")]
 fn regions(function: &TransferFunction) -> Vec<[f32; 2]> {
     match function {
         TransferFunction::Identity => vec![[0.0, 1.0]],
-        TransferFunction::Table(values) | TransferFunction::Discrete(values)
-            if values.is_empty() =>
-        {
-            vec![[0.0, 1.0]]
-        }
         TransferFunction::Table(values) if values.len() == 1 => vec![[values[0], values[0]]],
         TransferFunction::Table(values) => {
             values.windows(2).map(|pair| [pair[0], pair[1]]).collect()
